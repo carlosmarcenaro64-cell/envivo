@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>enVivo 360° | Control de barras</title>
+<link rel="icon" type="image/png" href="assets/logo-envivo.png">
 <style>
 :root{--bg:#080a09;--panel:#111613;--panel2:#171e19;--line:#29352d;--lime:#b7ff35;--muted:#9aa79d;--white:#f5f8f5;--red:#ff6464;--blue:#69baff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% -10%,#1c2b1b 0,transparent 32%),var(--bg);color:var(--white);font:15px/1.45 Inter,Segoe UI,Arial,sans-serif}
@@ -23,10 +24,165 @@ main{max-width:1500px;margin:auto;padding:26px clamp(14px,3vw,36px) 60px}.toplin
 footer{color:#68766d;text-align:center;font-size:11px;padding:24px}
 @media(max-width:900px){.grid,.fields,.paymentgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.reportgrid{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){header{position:static}.grid,.fields,.paymentgrid,.reportgrid,.fundbox{grid-template-columns:1fr 1fr}.topline{align-items:start}.stat strong{font-size:20px}.card{padding:13px}.fundbox{grid-template-columns:1fr}.tabs{width:100%}.tab{flex:1;padding:10px 8px}}
+
+/* ===== IDENTIDAD EN VIVO 360° + SISTEMA DE ANIMACIONES ===== */
+:root{--lime:#c9f20b;--lime-soft:#e0ff45;--glow:rgba(201,242,11,.24)}
+html{scroll-behavior:smooth}
+body{
+ overflow-x:hidden;
+ background:
+  radial-gradient(ellipse at 78% -8%,rgba(110,145,18,.20),transparent 34%),
+  radial-gradient(ellipse at 0% 55%,rgba(45,74,25,.12),transparent 34%),
+  var(--bg);
+ background-size:140% 140%;
+ animation:ambientShift 18s ease-in-out infinite alternate;
+}
+body::selection{background:var(--lime);color:#080a09}
+.ambient{position:fixed;z-index:-1;width:360px;height:360px;border-radius:50%;filter:blur(90px);opacity:.12;pointer-events:none;animation:orbDrift 17s ease-in-out infinite alternate}
+.ambient-one{background:#b7f20b;top:8%;right:-180px}
+.ambient-two{background:#4e8d37;bottom:0;left:-190px;animation-delay:-8s}
+.site-header{
+ background:rgba(6,9,7,.86);
+ border-bottom:1px solid rgba(201,242,11,.18);
+ box-shadow:0 8px 40px rgba(0,0,0,.28);
+ animation:headerDrop .8s cubic-bezier(.2,.8,.2,1) both;
+}
+.brand{gap:16px;min-width:0}
+.brand-logo{
+ display:block;width:82px;height:82px;object-fit:contain;border-radius:17px;
+ filter:drop-shadow(0 0 13px rgba(201,242,11,.22));
+ animation:logoFloat 5s ease-in-out infinite;
+ transition:transform .35s ease,filter .35s ease;
+}
+.brand-logo:hover{transform:scale(1.06) rotate(-2deg);filter:drop-shadow(0 0 22px rgba(201,242,11,.52))}
+.brand-caption{display:flex;flex-direction:column;gap:5px}
+.brand-caption span{font-size:13px;font-weight:900;letter-spacing:.18em;color:#f4f7ed}
+.brand-caption small{font-size:10px;letter-spacing:.17em;color:var(--muted)}
+header .tag{
+ display:flex;align-items:center;gap:9px;
+ background:linear-gradient(120deg,rgba(201,242,11,.10),rgba(201,242,11,.02));
+ box-shadow:inset 0 0 18px rgba(201,242,11,.04),0 0 20px rgba(201,242,11,.05);
+ animation:tagBreathe 3.8s ease-in-out infinite;
+}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 0 rgba(201,242,11,.65);animation:livePulse 1.8s infinite}
+main{position:relative;animation:mainRise .8s .1s both}
+.topline h1{
+ background:linear-gradient(100deg,#fff 5%,#e7f7b5 50%,var(--lime) 95%);
+ -webkit-background-clip:text;background-clip:text;color:transparent;
+ background-size:200% auto;animation:titleShine 7s linear infinite;
+}
+.card{
+ position:relative;overflow:hidden;
+ transition:transform .35s cubic-bezier(.2,.8,.2,1),border-color .35s,box-shadow .35s;
+ animation:cardRise .7s both;
+}
+.card::before{
+ content:"";position:absolute;inset:0 auto 0 -130%;width:65%;
+ background:linear-gradient(105deg,transparent,rgba(201,242,11,.055),transparent);
+ transform:skewX(-18deg);pointer-events:none;transition:none;
+}
+.card:hover::before{animation:cardSweep 1.15s ease}
+.card:hover{transform:translateY(-4px);border-color:rgba(201,242,11,.38);box-shadow:0 18px 45px rgba(0,0,0,.38),0 0 23px rgba(201,242,11,.055)}
+#register>.card:first-child{animation-delay:.08s}
+#register>.card:nth-child(2){animation-delay:.17s}
+.tabs{padding:4px 0}
+.tab{position:relative;overflow:hidden;transition:transform .22s,background .25s,color .25s,box-shadow .25s}
+.tab::after,button::after{
+ content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent,rgba(255,255,255,.18),transparent);
+ transform:translateX(-130%);pointer-events:none;
+}
+.tab:hover::after,button:hover::after{animation:buttonShine .7s ease}
+.tab.active{box-shadow:0 0 22px rgba(201,242,11,.17),0 5px 18px rgba(0,0,0,.2)}
+button{position:relative;overflow:hidden;transition:transform .22s cubic-bezier(.2,.8,.2,1),box-shadow .25s,border-color .25s}
+button:hover{transform:translateY(-2px) scale(1.015);box-shadow:0 8px 20px rgba(0,0,0,.25),0 0 14px rgba(201,242,11,.10)}
+button:active{transform:translateY(0) scale(.975)}
+button.primary{box-shadow:0 0 18px rgba(201,242,11,.14)}
+button.primary:hover{box-shadow:0 0 27px rgba(201,242,11,.28)}
+.barstrip{scrollbar-width:thin;scrollbar-color:rgba(201,242,11,.45) transparent}
+.barpill{animation:pillIn .38s both;transition:transform .2s,box-shadow .2s}
+.barpill:hover{transform:translateY(-3px);box-shadow:0 7px 17px rgba(201,242,11,.10)}
+.barpill.selected{box-shadow:0 0 17px rgba(201,242,11,.2)}
+.field input,.field select,.field textarea,td input{
+ transition:border-color .2s,box-shadow .2s,background .2s,transform .2s;
+}
+.field input:focus,.field select:focus,.field textarea:focus,td input:focus{
+ outline:none;border-color:var(--lime);box-shadow:0 0 0 3px rgba(201,242,11,.11),0 0 18px rgba(201,242,11,.08);background:#0d140d;
+}
+.checkline{transition:transform .2s,box-shadow .25s,border-color .25s}
+.checkline:hover{transform:translateY(-2px);border-color:var(--lime);box-shadow:0 0 19px rgba(201,242,11,.08)}
+.stat{position:relative;overflow:hidden;transition:transform .3s,border-color .3s,box-shadow .3s;animation:statRise .55s both}
+.stat:hover{transform:translateY(-4px);border-color:rgba(201,242,11,.42);box-shadow:0 10px 26px rgba(0,0,0,.25),0 0 18px rgba(201,242,11,.07)}
+.stat strong{transition:color .25s}
+.stat.value-pop strong{animation:valuePop .42s cubic-bezier(.2,.8,.2,1)}
+.notice{position:relative;overflow:hidden;box-shadow:inset 0 0 24px rgba(201,242,11,.025)}
+.notice::after{content:"";position:absolute;top:-80%;bottom:-80%;left:-30%;width:18%;background:rgba(255,255,255,.07);transform:rotate(20deg);animation:noticeSweep 7s ease-in-out infinite}
+.tablewrap{transition:border-color .25s,box-shadow .25s}
+.tablewrap:hover{border-color:rgba(201,242,11,.3);box-shadow:0 0 20px rgba(201,242,11,.045)}
+tbody tr{animation:rowReveal .32s both;transition:background .2s}
+tbody tr:hover{background:rgba(201,242,11,.045)}
+.pill{transition:color .2s,border-color .2s}
+.page-enter{animation:pageEnter .48s cubic-bezier(.2,.8,.2,1) both}
+.reveal{opacity:0;transform:translateY(18px);transition:opacity .65s ease,transform .65s cubic-bezier(.2,.8,.2,1)}
+.reveal.is-visible{opacity:1;transform:translateY(0)}
+/* Pantalla de bienvenida */
+.intro-screen{
+ position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ background:radial-gradient(circle at 50% 48%,#18200d 0,#070907 43%,#030403 100%);
+ transition:opacity .65s ease,visibility .65s ease;
+}
+.intro-screen.is-hidden{opacity:0;visibility:hidden;pointer-events:none}
+.intro-screen img{width:min(260px,62vw);height:auto;position:relative;z-index:1;border-radius:24px;filter:drop-shadow(0 0 35px rgba(201,242,11,.24));animation:introLogo 1.1s cubic-bezier(.16,1,.3,1) both}
+.intro-screen p{color:#c7d1b9;font-size:10px;letter-spacing:.3em;margin:18px 0 0;animation:fadeUp .8s .25s both}
+.intro-glow{position:absolute;width:300px;height:300px;border-radius:50%;background:rgba(201,242,11,.13);filter:blur(75px);animation:glowBreath 2s ease-in-out infinite}
+.intro-loader{width:145px;height:3px;background:#27301e;border-radius:99px;margin-top:20px;overflow:hidden}
+.intro-loader span{display:block;width:40%;height:100%;background:var(--lime);border-radius:99px;animation:loaderRun 1.1s ease-in-out infinite}
+@keyframes ambientShift{0%{background-position:0% 0%}100%{background-position:100% 70%}}
+@keyframes orbDrift{0%{transform:translate3d(0,0,0) scale(.85)}100%{transform:translate3d(-65px,55px,0) scale(1.18)}}
+@keyframes headerDrop{from{opacity:0;transform:translateY(-22px)}to{opacity:1;transform:translateY(0)}}
+@keyframes mainRise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes logoFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes tagBreathe{0%,100%{box-shadow:inset 0 0 18px rgba(201,242,11,.04),0 0 10px rgba(201,242,11,.02)}50%{box-shadow:inset 0 0 22px rgba(201,242,11,.09),0 0 19px rgba(201,242,11,.10)}}
+@keyframes livePulse{0%{box-shadow:0 0 0 0 rgba(201,242,11,.55)}70%{box-shadow:0 0 0 8px rgba(201,242,11,0)}100%{box-shadow:0 0 0 0 rgba(201,242,11,0)}}
+@keyframes titleShine{to{background-position:200% center}}
+@keyframes cardRise{from{opacity:0;transform:translateY(22px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes cardSweep{to{left:150%}}
+@keyframes buttonShine{to{transform:translateX(130%)}}
+@keyframes pillIn{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes statRise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes valuePop{0%{transform:scale(.94);opacity:.65}60%{transform:scale(1.06)}100%{transform:scale(1);opacity:1}}
+@keyframes noticeSweep{0%,55%{left:-35%}90%,100%{left:130%}}
+@keyframes rowReveal{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:translateX(0)}}
+@keyframes pageEnter{from{opacity:.45;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes introLogo{from{opacity:0;transform:translateY(24px) scale(.88)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes glowBreath{0%,100%{transform:scale(.85);opacity:.55}50%{transform:scale(1.15);opacity:1}}
+@keyframes loaderRun{0%{transform:translateX(-120%)}100%{transform:translateX(370%)}}
+@media(max-width:650px){
+ .site-header{padding:12px 14px}.brand-logo{width:66px;height:66px}.brand-caption span{font-size:10px}.brand-caption small{font-size:8px}.site-header .tag{font-size:9px;padding:6px 9px}
+ .intro-screen img{width:min(230px,66vw)}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+ .intro-screen{display:none}
+}
+
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>\n</head>
 <body>
-<header><div class="brand"><div class="mark">e</div><div><strong>enVivo 360°</strong><small>ENVIVO PRODUCTIONS SV · OPERACIONES</small></div></div><span class="tag">CONTROL DE INVENTARIO Y CIERRE</span></header>
+<div class="intro-screen" id="introScreen" aria-label="Cargando enVivo 360°">
+ <div class="intro-glow"></div>
+ <img src="assets/logo-envivo.png" alt="enVivo 360° El Salvador">
+ <div class="intro-loader"><span></span></div>
+ <p>PREPARANDO PANEL OPERATIVO</p>
+</div>
+<div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+<header class="site-header">
+ <div class="brand">
+  <img class="brand-logo" src="assets/logo-envivo.png" alt="enVivo 360° El Salvador">
+  <div class="brand-caption"><span>ENVIVO PRODUCTIONS SV</span><small>OPERACIONES · CONTROL DE BARRAS</small></div>
+ </div>
+ <span class="tag"><span class="live-dot"></span> CONTROL DE INVENTARIO Y CIERRE</span>
+</header>
 <main>
 <div class="topline">
  <div><h1>Control de barras</h1><div class="muted">Inventario, averías y liquidación independiente por punto de venta.</div></div>
@@ -176,9 +332,19 @@ function updateProductCells(){let expected=0;[...$('productRows').querySelectorA
 function readRow(tr){let x=[...tr.querySelectorAll('input')].map(e=>e.value);return {name:x[0],units:num(x[1]),price:num(x[2]),ic:num(x[3]),iu:num(x[4]),fc:num(x[5]),fu:num(x[6]),damage:num(x[7])}}
 function saveBar(show=false){let b=bars[current];b.name=$('barName').value.trim()||'Barra '+(current+1);b.manager=$('barManager').value.trim();$('barTitle').textContent=b.name;b.fundEnabled=$('fundEnabled').checked;b.fundAmount=val('fundAmount');['cashClose','posMain','posCanillitas','otherIncome'].forEach(k=>b[k]=val(k));b.products=readProducts();persist();updateTotals();if(show)alert('Datos de '+(b.name||'Barra '+(current+1))+' guardados en este navegador.')}
 function barTotals(b){let expected=0,sold=0,damage=0;(b.products||[]).forEach(p=>{let m=productMath(p);expected+=m.expected;sold+=m.sold;damage+=p.damage});let fund=b.fundEnabled?num(b.fundAmount):0,netCash=Math.max(0,num(b.cashClose)-fund),collected=netCash+num(b.posMain)+num(b.posCanillitas)+num(b.otherIncome);return {expected,sold,damage,fund,netCash,collected,difference:collected-expected}}
-function updateTotals(){let t=barTotals({...bars[current],fundEnabled:$('fundEnabled').checked,fundAmount:val('fundAmount'),cashClose:val('cashClose'),posMain:val('posMain'),posCanillitas:val('posCanillitas'),otherIncome:val('otherIncome'),products:readProducts()});$('netCash').textContent=money(t.netCash);$('collected').textContent=money(t.collected);$('difference').textContent=money(t.difference);$('difference').className=t.difference<-.005?'red':'lime';updateProductCells()}
+function updateTotals(){let t=barTotals({...bars[current],fundEnabled:$('fundEnabled').checked,fundAmount:val('fundAmount'),cashClose:val('cashClose'),posMain:val('posMain'),posCanillitas:val('posCanillitas'),otherIncome:val('otherIncome'),products:readProducts()});$('netCash').textContent=money(t.netCash);$('collected').textContent=money(t.collected);$('difference').textContent=money(t.difference);$('difference').className=t.difference<-.005?'red':'lime';
+ ['netCash','collected','difference'].forEach(id=>{let e=$(id);e.classList.remove('value-pop');void e.offsetWidth;e.classList.add('value-pop')});
+ updateProductCells()}
 function clearCurrentBar(){if(!confirm('¿Limpiar todos los datos de esta barra?'))return;bars[current]=blankBar(current);loadCurrent();persist()}
-function showPage(page){if(page==='analysis'){saveBar();renderAnalysis()}$('register').classList.toggle('hidden',page!=='register');$('analysis').classList.toggle('hidden',page!=='analysis');$('tabRegister').classList.toggle('active',page==='register');$('tabAnalysis').classList.toggle('active',page==='analysis')}
+function showPage(page){
+ if(page==='analysis'){saveBar();renderAnalysis()}
+ $('register').classList.toggle('hidden',page!=='register');
+ $('analysis').classList.toggle('hidden',page!=='analysis');
+ $('tabRegister').classList.toggle('active',page==='register');
+ $('tabAnalysis').classList.toggle('active',page==='analysis');
+ const active=$(page);active.classList.remove('page-enter');void active.offsetWidth;active.classList.add('page-enter');
+ initReveal();
+}
 function renderAnalysis(){let totals=bars.map(barTotals),sum=k=>totals.reduce((a,t)=>a+t[k],0),allExpected=sum('expected'),allCollected=sum('collected'),allDiff=allCollected-allExpected;let stats=[['Ventas esperadas',money(allExpected)],['Total recaudado',money(allCollected)],['Diferencia',money(allDiff)],['Unidades vendidas',sum('sold').toLocaleString()],['Averías',sum('damage').toLocaleString()],['Fondos iniciales',money(sum('fund'))]];$('summaryStats').innerHTML=stats.map(s=>`<div class="stat"><small>${s[0]}</small><strong>${s[1]}</strong></div>`).join('');
 $('charts').innerHTML=`<div class="stat"><small>Recaudación por barra</small>${bars.map((b,i)=>`<div style="margin-top:9px"><div class="hint">${esc(b.name||'Barra '+(i+1))} · ${esc(b.manager||'Sin encargado')} · ${money(totals[i].collected)}</div><div style="height:8px;background:#263129;border-radius:8px;overflow:hidden"><div style="height:100%;width:${allCollected?totals[i].collected/allCollected*100:0}%;background:var(--lime)"></div></div></div>`).join('')}</div>
 <div class="stat"><small>Ventas esperadas por barra</small>${bars.map((b,i)=>`<div style="margin-top:9px"><div class="hint">${esc(b.name||'Barra '+(i+1))} · ${money(totals[i].expected)}</div><div style="height:8px;background:#263129;border-radius:8px;overflow:hidden"><div style="height:100%;width:${allExpected?totals[i].expected/allExpected*100:0}%;background:#69baff"></div></div></div>`).join('')}</div>
@@ -251,6 +417,24 @@ function exportEventToGitHub(){
   });
  }catch(err){console.error(err);alert('No se pudo crear el respaldo: '+err.message)}
 }
+
+let revealObserver=null;
+function initReveal(){
+ if(!('IntersectionObserver' in window))return;
+ if(!revealObserver)revealObserver=new IntersectionObserver(entries=>{
+  entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add('is-visible');revealObserver.unobserve(entry.target)}});
+ },{threshold:.08});
+ document.querySelectorAll('.card,.stat,.reportgrid,.section').forEach(el=>{
+  if(!el.classList.contains('is-visible')){el.classList.add('reveal');revealObserver.observe(el)}
+ });
+}
+window.addEventListener('load',()=>{
+ const intro=$('introScreen');
+ if(intro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+  setTimeout(()=>intro.classList.add('is-hidden'),1250);
+ }else if(intro){intro.classList.add('is-hidden')}
+ initReveal();
+});
 
 load();
 </script>

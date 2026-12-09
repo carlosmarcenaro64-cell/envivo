@@ -35,3 +35,11 @@ El repositorio `envivo` actualmente es público. Todo archivo JSON que subas a `
 ## Limitaciones de esta versión
 
 GitHub Pages sirve archivos estáticos y no puede escribir por sí mismo en el repositorio. Por eso esta versión no realiza sincronización automática en la nube: crea un respaldo ZIP que luego se sube a GitHub manualmente. No introduzcas tokens de GitHub en el HTML ni los compartas en chats.
+
+
+## Identidad visual y animaciones
+Se integra el logo oficial `assets/logo-envivo.png` en la cabecera, el icono del sitio y la pantalla inicial. Incluye animaciones de entrada, brillo del logo, luces ambientales, tarjetas, botones, pestañas, barras, importes, filas y transiciones entre secciones. Respeta `prefers-reduced-motion` para usuarios que reducen movimiento.
+
+
+## Importante: privacidad
+No subas respaldos reales con nombres de encargados o cifras comerciales mientras este repositorio sea público. Los archivos JSON son descargables por cualquier visitante. Los datos actuales se guardan localmente en el navegador y el respaldo se exporta para subirlo manualmente.
