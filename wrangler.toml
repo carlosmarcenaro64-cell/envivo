@@ -1,0 +1,9 @@
+name = "envivo-360-vault"
+main = "worker.js"
+compatibility_date = "2026-12-09"
+
+[vars]
+GITHUB_OWNER = "carlosmarcenaro64-cell"
+GITHUB_REPO = "envivo"
+GITHUB_BRANCH = "main"
+ALLOWED_ORIGIN = "https://carlosmarcenaro64-cell.github.io"

@@ -166,8 +166,16 @@ tbody tr:hover{background:rgba(201,242,11,.045)}
  .intro-screen{display:none}
 }
 
+
+.cloud-statusline{display:flex;align-items:center;gap:9px;min-height:24px;margin:0 0 12px;color:var(--muted);font-size:12px}
+.cloud-led{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#68756b}
+.cloud-led.online{background:var(--lime);box-shadow:0 0 0 4px rgba(201,242,11,.12),0 0 13px rgba(201,242,11,.6)}
+.cloud-led.busy{background:#ffc857;box-shadow:0 0 0 4px rgba(255,200,87,.12);animation:livePulse 1.1s infinite}
+.cloud-led.error{background:#ff6464;box-shadow:0 0 0 4px rgba(255,100,100,.12)}
+
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>\n</head>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>\n<script src="config.js"></script>
+</head>
 <body>
 <div class="intro-screen" id="introScreen" aria-label="Cargando enVivo 360°">
  <div class="intro-glow"></div>
@@ -192,11 +200,14 @@ tbody tr:hover{background:rgba(201,242,11,.045)}
  </div>
 </div>
 <div class="toolbar event-controls">
- <div class="field" style="min-width:250px;flex:1"><label>Eventos guardados en este navegador</label><select id="eventSelect" onchange="switchEvent(this.value)"></select></div>
+ <div class="field" style="min-width:230px;flex:1"><label>Historial de eventos</label><select id="eventSelect" onchange="switchEvent(this.value)"></select></div>
  <button onclick="createNewEvent()">+ Nuevo evento</button>
- <button class="primary" onclick="exportEventToGitHub()">Descargar respaldo para GitHub</button>
+ <button class="primary" onclick="connectGitHubVault()"> <icon></icon> Conectar respaldo cifrado</button>
+ <button onclick="syncCloudNow()">Sincronizar ahora</button>
+ <button onclick="exportEventToGitHub()">Descargar ZIP</button>
 </div>
-<div class="hint" style="margin:-5px 0 15px">El respaldo descargado incluirá una carpeta por fecha, un resumen del evento y un archivo JSON independiente por cada barra.</div>
+<div class="cloud-statusline"><span class="cloud-led" id="cloudLed"></span><span id="cloudStatus">Respaldo GitHub desconectado · Los cambios se guardan localmente</span></div>
+<div class="hint" style="margin:3px 0 15px">Al conectar el respaldo cifrado, los eventos se sincronizan automáticamente en GitHub. El repositorio recibe únicamente archivos cifrados.</div>
 <div class="tabs"><button class="tab active" id="tabRegister" onclick="showPage('register')">Registro de inventario</button><button class="tab" id="tabAnalysis" onclick="showPage('analysis')">Panel de análisis</button></div>
 <section id="register">
 <div class="card">
@@ -247,10 +258,12 @@ tbody tr:hover{background:rgba(201,242,11,.045)}
 <script>
 const $=id=>document.getElementById(id), money=n=>'$'+(Number(n)||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}), num=v=>Math.max(0,Number(v)||0);
 let bars=[],current=0,events={},activeEventId=null;
+let cloudApiKey=null,cloudPassphrase=null,cloudConnected=false,cloudSyncTimer=null,cloudSyncBusy=false,cloudHydrating=false;
 function blankBar(i){return {name:'Barra '+(i+1),manager:'',fundEnabled:false,fundAmount:0,cashClose:0,posMain:0,posCanillitas:0,otherIncome:0,products:[]}}
 function todayLocal(){let d=new Date(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return `${d.getFullYear()}-${m}-${day}`}
 function slugify(s){return String(s||'evento').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,55)||'evento'}
 function eventKey(date,name){return `${date||todayLocal()}_${slugify(name)}`}
+function makeCloudId(){return (crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16))).map(x=>x.toString(16).padStart(2,'0')).join(''))}
 function load(){
  try{
   let d=JSON.parse(localStorage.getItem('envivo360_model03')||'{}');
@@ -259,13 +272,13 @@ function load(){
   }else if(d.bars){
    let legacyDate=d.eventDate||todayLocal(),legacyName=d.eventName||'Evento importado';
    activeEventId=eventKey(legacyDate,legacyName);
-   events[activeEventId]={eventName:legacyName,eventDate:legacyDate,bars:d.bars};
+   events[activeEventId]={eventName:legacyName,eventDate:legacyDate,bars:d.bars,cloudId:makeCloudId(),cloudLoaded:true};
   }
  }catch(e){events={};activeEventId=null}
  if(!activeEventId || !events[activeEventId]){
   let date=todayLocal(),name='Evento nuevo';
   activeEventId=eventKey(date,name);
-  events[activeEventId]={eventName:name,eventDate:date,bars:[blankBar(0),blankBar(1)]};
+  events[activeEventId]={eventName:name,eventDate:date,bars:[blankBar(0),blankBar(1)],cloudId:makeCloudId(),cloudLoaded:true};
  }
  loadEvent(activeEventId);
  $('eventName').addEventListener('input',()=>{persist();renderEventSelect()});
@@ -280,27 +293,35 @@ function loadEvent(id){
  if(bars.length>20)bars=bars.slice(0,20);
  current=0;
  $('barCount').innerHTML=Array.from({length:19},(_,i)=>`<option value="${i+2}">${i+2} barras</option>`).join('');
- $('barCount').value=Math.max(2,Math.min(20,bars.length));
+ $('barCount').value=Math.max(2,Math.min(20,data.barCount||bars.length));
  renderBars();loadCurrent();renderEventSelect();
  persist();
 }
 function renderEventSelect(){
  let el=$('eventSelect');if(!el)return;
  let entries=Object.entries(events).sort((a,b)=>(b[1].eventDate||'').localeCompare(a[1].eventDate||''));
- el.innerHTML=entries.map(([id,e])=>`<option value="${esc(id)}">${esc(e.eventDate||'Sin fecha')} · ${esc(e.eventName||'Evento')}</option>`).join('');
+ el.innerHTML=entries.map(([id,e])=>`<option value="${esc(id)}">${esc(e.eventDate||'Sin fecha')} · ${esc(e.eventName||'Evento')}${e.cloudLoaded===false?' · nube':''}</option>`).join('');
  if(activeEventId)el.value=activeEventId;
 }
 function persist(){
  let date=$('eventDate').value||todayLocal(),name=$('eventName').value.trim()||'Evento nuevo';
+ let prior=events[activeEventId]||{};
  let nextId=eventKey(date,name);
  if(activeEventId && activeEventId!==nextId)delete events[activeEventId];
  activeEventId=nextId;
- events[activeEventId]={eventName:name,eventDate:date,bars};
+ events[activeEventId]={...prior,eventName:name,eventDate:date,bars,cloudId:prior.cloudId||makeCloudId(),cloudLoaded:true,barCount:bars.length};
  localStorage.setItem('envivo360_model03',JSON.stringify({events,activeEventId}));
+ renderEventSelect();
+ if(!cloudHydrating && cloudConnected)scheduleCloudSync();
 }
-function switchEvent(id){
+async function switchEvent(id){
  if(!id||id===activeEventId)return;
- saveBar();loadEvent(id);
+ saveBar();
+ try{
+  if(cloudConnected)await saveCurrentEventToCloud();
+  if(events[id]?.cloudId && events[id]?.cloudLoaded===false)await loadCloudEvent(id);
+  loadEvent(id);
+ }catch(err){alert('No se pudo abrir el evento de GitHub: '+err.message);renderEventSelect()}
 }
 function createNewEvent(){
  let name=prompt('Nombre del nuevo evento:');
@@ -308,7 +329,7 @@ function createNewEvent(){
  saveBar();
  let date=todayLocal(),id=eventKey(date,name.trim());
  if(events[id]&&!confirm('Ya existe un evento con ese nombre y fecha. ¿Deseas abrirlo?'))return;
- if(!events[id])events[id]={eventName:name.trim(),eventDate:date,bars:[blankBar(0),blankBar(1)]};
+ if(!events[id])events[id]={eventName:name.trim(),eventDate:date,bars:[blankBar(0),blankBar(1)],cloudId:makeCloudId(),cloudLoaded:true,barCount:2};
  loadEvent(id);
 }
 function setBarCount(v){let n=Math.min(20,Math.max(2,Number(v)));while(bars.length<n)bars.push(blankBar(bars.length));while(bars.length>n)bars.pop();current=Math.min(current,bars.length-1);renderBars();loadCurrent();persist()}
@@ -330,7 +351,7 @@ function addProduct(){bars[current].products.push({name:'',units:24,price:0,ic:0
 function removeProduct(i){bars[current].products.splice(i,1);renderProducts();saveBar()}
 function updateProductCells(){let expected=0;[...$('productRows').querySelectorAll('tr')].forEach(tr=>{let p=readRow(tr),m=productMath(p);tr.querySelector('.initial').textContent=m.initial;tr.querySelector('.final').textContent=m.final;tr.querySelector('.sold').textContent=m.sold;tr.querySelector('.expected').textContent=money(m.expected);expected+=m.expected});return expected}
 function readRow(tr){let x=[...tr.querySelectorAll('input')].map(e=>e.value);return {name:x[0],units:num(x[1]),price:num(x[2]),ic:num(x[3]),iu:num(x[4]),fc:num(x[5]),fu:num(x[6]),damage:num(x[7])}}
-function saveBar(show=false){let b=bars[current];b.name=$('barName').value.trim()||'Barra '+(current+1);b.manager=$('barManager').value.trim();$('barTitle').textContent=b.name;b.fundEnabled=$('fundEnabled').checked;b.fundAmount=val('fundAmount');['cashClose','posMain','posCanillitas','otherIncome'].forEach(k=>b[k]=val(k));b.products=readProducts();persist();updateTotals();if(show)alert('Datos de '+(b.name||'Barra '+(current+1))+' guardados en este navegador.')}
+function saveBar(show=false){let b=bars[current];b.name=$('barName').value.trim()||'Barra '+(current+1);b.manager=$('barManager').value.trim();$('barTitle').textContent=b.name;b.fundEnabled=$('fundEnabled').checked;b.fundAmount=val('fundAmount');['cashClose','posMain','posCanillitas','otherIncome'].forEach(k=>b[k]=val(k));b.products=readProducts();persist();updateTotals();if(show)alert(cloudConnected?'Datos guardados localmente y enviados a la cola de sincronización cifrada.':'Datos guardados en este navegador. Conecta el respaldo cifrado para enviarlos a GitHub.')}
 function barTotals(b){let expected=0,sold=0,damage=0;(b.products||[]).forEach(p=>{let m=productMath(p);expected+=m.expected;sold+=m.sold;damage+=p.damage});let fund=b.fundEnabled?num(b.fundAmount):0,netCash=Math.max(0,num(b.cashClose)-fund),collected=netCash+num(b.posMain)+num(b.posCanillitas)+num(b.otherIncome);return {expected,sold,damage,fund,netCash,collected,difference:collected-expected}}
 function updateTotals(){let t=barTotals({...bars[current],fundEnabled:$('fundEnabled').checked,fundAmount:val('fundAmount'),cashClose:val('cashClose'),posMain:val('posMain'),posCanillitas:val('posCanillitas'),otherIncome:val('otherIncome'),products:readProducts()});$('netCash').textContent=money(t.netCash);$('collected').textContent=money(t.collected);$('difference').textContent=money(t.difference);$('difference').className=t.difference<-.005?'red':'lime';
  ['netCash','collected','difference'].forEach(id=>{let e=$(id);e.classList.remove('value-pop');void e.offsetWidth;e.classList.add('value-pop')});
@@ -351,6 +372,170 @@ $('charts').innerHTML=`<div class="stat"><small>Recaudación por barra</small>${
 <div class="stat"><small>Comparación general</small><div style="font-size:23px;font-weight:800;margin:9px 0" class="${allDiff<-.005?'red':'lime'}">${money(allDiff)}</div><div class="hint">Recaudado menos venta esperada</div></div>`;
 $('barSummaryRows').innerHTML=bars.map((b,i)=>{let t=totals[i];return `<tr><td>${esc(b.name||'Barra '+(i+1))}<div class="hint">${esc(b.manager||'Sin encargado')}</div></td><td>${money(t.fund)} ${b.fundEnabled?'✓':'—'}</td><td>${money(b.cashClose)}</td><td>${money(t.netCash)}</td><td>${money(b.posMain)}</td><td>${money(b.posCanillitas)}</td><td>${money(b.otherIncome)}</td><td>${money(t.collected)}</td><td>${money(t.expected)}</td><td class="${t.difference<-.005?'negative':'positive'}">${money(t.difference)}</td></tr>`}).join('');
 let products={};bars.forEach(b=>(b.products||[]).forEach(p=>{let m=productMath(p),k=p.name.trim()||'(Sin nombre)';if(!products[k])products[k]={sold:0,damage:0,expected:0};products[k].sold+=m.sold;products[k].damage+=p.damage;products[k].expected+=m.expected}));$('productSummaryRows').innerHTML=Object.entries(products).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.sold}</td><td>${v.damage}</td><td>${money(v.expected)}</td></tr>`).join('')||'<tr><td colspan="4">Aún no hay productos registrados.</td></tr>'}
+
+/* ===== RESPALDO CIFRADO EN GITHUB =====
+   El navegador cifra el JSON con AES-GCM antes de enviarlo.
+   El Worker recibe únicamente el sobre cifrado y usa el token GitHub desde Secrets.
+*/
+const ENVIVO_PBKDF2_ITERATIONS=600000;
+const ENVIVO_CONFIG=window.ENVIVO_CONFIG||{};
+function cloudBase(){return String(ENVIVO_CONFIG.apiBase||'').replace(/\/+$/,'')}
+function setCloudStatus(message,state='offline'){
+ $('cloudStatus').textContent=message;
+ $('cloudLed').className='cloud-led'+(state==='online'?' online':state==='busy'?' busy':state==='error'?' error':'');
+}
+function bytesToB64(bytes){let binary='';const arr=new Uint8Array(bytes);for(let i=0;i<arr.length;i+=0x8000)binary+=String.fromCharCode(...arr.subarray(i,i+0x8000));return btoa(binary)}
+function b64ToBytes(value){const binary=atob(value);const out=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)out[i]=binary.charCodeAt(i);return out}
+async function deriveVaultKey(passphrase,salt){
+ const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(passphrase),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:ENVIVO_PBKDF2_ITERATIONS,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function encryptVaultObject(value){
+ if(!cloudPassphrase)throw new Error('Falta la contraseña maestra de cifrado.');
+ const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+ const key=await deriveVaultKey(cloudPassphrase,salt);
+ const plain=new TextEncoder().encode(JSON.stringify(value));
+ const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,plain);
+ return JSON.stringify({version:1,algorithm:'AES-256-GCM',kdf:'PBKDF2-SHA-256',iterations:ENVIVO_PBKDF2_ITERATIONS,salt:bytesToB64(salt),iv:bytesToB64(iv),ciphertext:bytesToB64(cipher)});
+}
+async function decryptVaultObject(envelopeText){
+ if(!cloudPassphrase)throw new Error('Falta la contraseña maestra de cifrado.');
+ const env=typeof envelopeText==='string'?JSON.parse(envelopeText):envelopeText;
+ if(env.version!==1||env.algorithm!=='AES-256-GCM')throw new Error('Formato de archivo cifrado no reconocido.');
+ const key=await deriveVaultKey(cloudPassphrase,b64ToBytes(env.salt));
+ const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(env.iv)},key,b64ToBytes(env.ciphertext));
+ return JSON.parse(new TextDecoder().decode(plain));
+}
+async function vaultApi(path,options={}){
+ const base=cloudBase();if(!base)throw new Error('Falta configurar la URL del Worker en config.js.');
+ const headers={...(options.headers||{}),'X-App-Key':cloudApiKey};
+ if(options.body){headers['Content-Type']='application/json'}
+ const response=await fetch(base+path,{...options,headers});
+ const body=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(body.error||`Error del respaldo (${response.status}).`);
+ return body;
+}
+function eventVaultFolder(data){
+ const date=data.eventDate||todayLocal(),parts=date.split('-'),[year,month]=parts;
+ const id=(data.cloudId||makeCloudId()).replace(/[^a-zA-Z0-9-]/g,'').slice(0,36);
+ return `historial/${year}/${month}/${date}_${id}`;
+}
+function cloudFilePath(data,filename){return `${eventVaultFolder(data)}/${filename}`}
+async function putEncryptedFile(path,payload){
+ const envelope=await encryptVaultObject(payload);
+ return vaultApi('/api/file',{method:'PUT',body:JSON.stringify({path,content:envelope})});
+}
+async function saveCurrentEventToCloud(){
+ clearTimeout(cloudSyncTimer);cloudSyncTimer=null;
+ if(!cloudConnected||cloudSyncBusy)return;
+ const data=events[activeEventId];if(!data)return;
+ data.cloudId=data.cloudId||makeCloudId();
+ data.bars=bars;data.barCount=bars.length;data.cloudLoaded=true;
+ cloudSyncBusy=true;setCloudStatus('Cifrando y sincronizando evento con GitHub…','busy');
+ try{
+  const totals=bars.map(barTotals);
+  const sum=k=>totals.reduce((a,t)=>a+t[k],0);
+  const summary={
+   eventName:data.eventName,eventDate:data.eventDate,cloudId:data.cloudId,barCount:bars.length,
+   totals:{initialFund:sum('fund'),unitsSold:sum('sold'),damages:sum('damage'),expectedSales:sum('expected'),netCash:sum('netCash'),collected:sum('collected'),difference:sum('difference')},
+   bars:bars.map((b,i)=>({number:i+1,name:b.name||`Barra ${i+1}`,manager:b.manager||''})),
+   updatedAt:new Date().toISOString()
+  };
+  await putEncryptedFile(cloudFilePath(data,'resumen.enc.json'),summary);
+  for(let i=0;i<bars.length;i++){
+   const b=bars[i],t=totals[i];
+   const payload={
+    eventName:data.eventName,eventDate:data.eventDate,barNumber:i+1,
+    bar:{...b},
+    calculated:{expectedSales:t.expected,unitsSold:t.sold,damages:t.damage,initialFund:t.fund,netCash:t.netCash,collected:t.collected,difference:t.difference},
+    updatedAt:new Date().toISOString()
+   };
+   await putEncryptedFile(cloudFilePath(data,`barra-${String(i+1).padStart(2,'0')}.enc.json`),payload);
+  }
+  setCloudStatus(`Sincronizado y cifrado · ${data.eventName} · ${new Date().toLocaleTimeString()}`,'online');
+ }catch(err){
+  setCloudStatus('Error de sincronización: '+err.message,'error');
+  console.error('ENVIVO cloud sync',err);
+ }finally{cloudSyncBusy=false}
+}
+function scheduleCloudSync(){
+ if(!cloudConnected||cloudHydrating)return;
+ clearTimeout(cloudSyncTimer);
+ cloudSyncTimer=setTimeout(()=>saveCurrentEventToCloud(),1400);
+ setCloudStatus('Cambios pendientes · sincronización cifrada…','busy');
+}
+async function syncCloudNow(){
+ saveBar();
+ if(!cloudConnected){await connectGitHubVault();return}
+ await saveCurrentEventToCloud();
+}
+async function connectGitHubVault(){
+ if(!cloudBase()){alert('Primero configura config.js con la dirección del Worker de Cloudflare.');return}
+ const access=prompt('Introduce la clave de acceso del respaldo (APP_KEY de Cloudflare):');
+ if(!access)return;
+ const pass=prompt('Introduce la contraseña maestra para cifrar y descifrar los reportes:');
+ if(!pass||pass.length<14){alert('Usa una contraseña maestra de al menos 14 caracteres.');return}
+ cloudApiKey=access;cloudPassphrase=pass;
+ setCloudStatus('Verificando acceso seguro…','busy');
+ try{
+  await vaultApi('/api/health');
+  cloudConnected=true;
+  setCloudStatus('Conectado · leyendo historial cifrado de GitHub…','busy');
+  await loadCloudHistory();
+  await saveCurrentEventToCloud();
+  alert('Respaldo cifrado conectado. Los cambios se sincronizarán automáticamente.');
+ }catch(err){
+  cloudConnected=false;cloudApiKey=null;cloudPassphrase=null;
+  setCloudStatus('No se pudo conectar: '+err.message,'error');
+  alert('No se pudo conectar al respaldo: '+err.message);
+ }
+}
+async function loadCloudHistory(){
+ const result=await vaultApi('/api/tree');
+ const paths=(result.paths||[]).filter(p=>p.endsWith('/resumen.enc.json'));
+ let loaded=0,failed=0;
+ for(const path of paths){
+  try{
+   const encoded=await vaultApi('/api/file?path='+encodeURIComponent(path));
+   const summary=await decryptVaultObject(encoded.content);
+   const cloudId=summary.cloudId||path.split('/').slice(-2,-1)[0].split('_').slice(-1)[0];
+   const id='cloud-'+cloudId;
+   const localMatch=Object.entries(events).find(([key,e])=>e.cloudId===cloudId);
+   if(localMatch){
+    localMatch[1].cloudSummary=summary;
+    localMatch[1].cloudPath=path;
+   }else{
+    events[id]={eventName:summary.eventName||'Evento cifrado',eventDate:summary.eventDate||path.split('/').slice(-1)[0].slice(0,10),bars:[],cloudId,cloudLoaded:false,barCount:summary.barCount||summary.bars?.length||2,cloudSummary:summary,cloudPath:path};
+   }
+   loaded++;
+  }catch(err){failed++;console.warn('No se pudo descifrar un resumen cifrado',path,err)}
+ }
+ if(paths.length>0 && loaded===0)throw new Error('No se pudo descifrar ningún evento. Verifica la contraseña maestra; no se modificó el historial de GitHub.');
+ if(failed>0)throw new Error(`No se pudieron descifrar ${failed} archivos de resumen. No se modificarán los respaldos existentes.`);
+ localStorage.setItem('envivo360_model03',JSON.stringify({events,activeEventId}));
+ renderEventSelect();
+ setCloudStatus(`Conectado · ${loaded} evento(s) cifrado(s) encontrados en GitHub`,'online');
+}
+async function loadCloudEvent(id){
+ const data=events[id];if(!data?.cloudId)return;
+ const folder=data.cloudPath?data.cloudPath.replace(/\/resumen\.enc\.json$/,''):eventVaultFolder(data);
+ const count=Math.max(2,Math.min(20,Number(data.barCount)||2));
+ cloudHydrating=true;setCloudStatus('Descifrando inventario del evento…','busy');
+ try{
+  const loaded=[];
+  for(let i=1;i<=count;i++){
+   const path=`${folder}/barra-${String(i).padStart(2,'0')}.enc.json`;
+   try{
+    const response=await vaultApi('/api/file?path='+encodeURIComponent(path));
+    const record=await decryptVaultObject(response.content);
+    loaded.push(record.bar||blankBar(i-1));
+   }catch(err){loaded.push(blankBar(i-1))}
+  }
+  data.bars=loaded;data.cloudLoaded=true;data.barCount=loaded.length;
+  localStorage.setItem('envivo360_model03',JSON.stringify({events,activeEventId}));
+  setCloudStatus(`Evento ${data.eventName} descargado y descifrado`,'online');
+ }finally{cloudHydrating=false}
+}
 function exportEventToGitHub(){
  try{
   saveBar();
