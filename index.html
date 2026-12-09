@@ -28,7 +28,16 @@ footer{color:#68766d;text-align:center;font-size:11px;padding:24px}
 <body>
 <header><div class="brand"><div class="mark">e</div><div><strong>enVivo 360°</strong><small>ENVIVO PRODUCTIONS SV · OPERACIONES</small></div></div><span class="tag">CONTROL DE INVENTARIO Y CIERRE</span></header>
 <main>
-<div class="topline"><div><h1>Control de barras</h1><div class="muted">Inventario, averías y liquidación independiente por punto de venta.</div></div><div class="field" style="min-width:230px"><label>Nombre del evento</label><input id="eventName" placeholder="Ej. Concierto en estadio"></div></div>
+<div class="topline"><div><h1>Control de barras</h1><div class="muted">Inventario, averías y liquidación independiente por punto de venta.</div></div><div class="fields" style="min-width:min(100%,520px);grid-template-columns:repeat(2,minmax(0,1fr))"><div class="field"><label>Nombre del evento</label><input id="eventName" placeholder="Ej. Concierto en estadio"></div><div class="field"><label>Fecha del evento</label><input id="eventDate" type="date"></div></div></div>
+<div class="card" style="margin-bottom:18px">
+ <div class="barhead"><div><h2>Respaldo en GitHub</h2><div class="hint">Guarda un resumen del evento y un archivo JSON independiente por cada barra.</div></div><span class="pill">REPOSITORIO: carlosmarcenaro64-cell/envivo</span></div>
+ <div class="notice" style="border-color:#8a6730;background:#211b10;color:#ffdf9a"><strong>Atención: repositorio público.</strong> Todo lo que se guarde en GitHub será visible públicamente, incluidos nombres de encargados, cantidades y cifras de ventas. Para guardar información confidencial, primero cambia el repositorio a privado o usa un backend privado.</div>
+ <div class="fields" style="grid-template-columns:repeat(2,minmax(0,1fr));align-items:end">
+  <div class="field"><label>Token de acceso personal de GitHub (Fine-grained PAT)</label><input id="githubToken" type="password" autocomplete="off" placeholder="github_pat_…"><div class="hint">Se usa solo en esta sesión. No se guarda en el HTML ni en el almacenamiento local.</div></div>
+  <div class="field"><label>Confirmación de visibilidad</label><label class="checkline" style="color:#ffdf9a"><input id="publicConfirm" type="checkbox"> Confirmo que entiendo que estos datos serán públicos.</label></div>
+ </div>
+ <div class="actions"><button class="primary" id="githubSaveBtn" onclick="saveEventToGitHub()">Guardar evento en GitHub</button><span class="hint" id="githubStatus" role="status">Los cambios siguen guardándose localmente en este navegador.</span></div>
+</div>
 <div class="tabs"><button class="tab active" id="tabRegister" onclick="showPage('register')">Registro de inventario</button><button class="tab" id="tabAnalysis" onclick="showPage('analysis')">Panel de análisis</button></div>
 <section id="register">
 <div class="card">
@@ -37,6 +46,10 @@ footer{color:#68766d;text-align:center;font-size:11px;padding:24px}
 </div>
 <div class="card section">
  <div class="barhead"><div><h2 id="barTitle">Barra 1</h2><span class="pill">REGISTRO INDIVIDUAL</span></div><button class="small danger" onclick="clearCurrentBar()">Limpiar esta barra</button></div>
+ <div class="fields" style="margin:10px 0 16px;grid-template-columns:repeat(2,minmax(0,1fr))">
+  <div class="field"><label>Nombre de la barra</label><input id="barName" placeholder="Ej. Barra principal" oninput="saveBar()"></div>
+  <div class="field"><label>Encargado de la barra</label><input id="barManager" placeholder="Nombre completo del encargado" oninput="saveBar()"></div>
+ </div>
  <div class="fundbox">
   <div><label class="checkline"><input type="checkbox" id="fundEnabled" onchange="updateFund()"> Fondo inicial entregado</label><div class="fundnote">Márcalo únicamente si se entregó un fondo para dar cambio. Se contabiliza aparte, nunca como venta.</div></div>
   <div class="field"><label>Monto del fondo inicial ($)</label><input id="fundAmount" type="number" min="0" step=".01" placeholder="0.00" oninput="saveBar()"></div>
@@ -71,19 +84,21 @@ footer{color:#68766d;text-align:center;font-size:11px;padding:24px}
  <div class="notice">El fondo inicial se muestra por separado y no forma parte de la recaudación. La diferencia se calcula como total recaudado menos venta esperada del inventario.</div>
  </div>
 </section>
-</main><footer>enVivo 360° · Control operativo local · Los datos se guardan en este navegador</footer>
+</main><footer>enVivo 360° · Control operativo local · Cambios locales automáticos · Respaldo histórico manual en GitHub</footer>
 <script>
 const $=id=>document.getElementById(id), money=n=>'$'+(Number(n)||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}), num=v=>Math.max(0,Number(v)||0);
 let bars=[],current=0;
-function blankBar(i){return {name:'Barra '+(i+1),fundEnabled:false,fundAmount:0,cashClose:0,posMain:0,posCanillitas:0,otherIncome:0,products:[]}}
-function load(){try{let d=JSON.parse(localStorage.getItem('envivo360_model03')||'{}');$('eventName').value=d.eventName||'';bars=d.bars||[];}catch(e){bars=[]}if(!bars.length)bars=[blankBar(0)];if(bars.length>20)bars=bars.slice(0,20);current=0;$('barCount').innerHTML=Array.from({length:19},(_,i)=>`<option value="${i+2}">${i+2} barras</option>`).join('');$('barCount').value=bars.length;renderBars();loadCurrent();$('eventName').addEventListener('input',persist)}
-function persist(){localStorage.setItem('envivo360_model03',JSON.stringify({eventName:$('eventName').value,bars}))}
+const GH_OWNER='carlosmarcenaro64-cell', GH_REPO='envivo', GH_BRANCH='main';
+function blankBar(i){return {name:'Barra '+(i+1),manager:'',fundEnabled:false,fundAmount:0,cashClose:0,posMain:0,posCanillitas:0,otherIncome:0,products:[]}}
+function load(){try{let d=JSON.parse(localStorage.getItem('envivo360_model03')||'{}');$('eventName').value=d.eventName||'';$('eventDate').value=d.eventDate||todayElSalvador();bars=d.bars||[];}catch(e){bars=[]}if(!$('eventDate').value)$('eventDate').value=todayElSalvador();if(!bars.length)bars=[blankBar(0)];if(bars.length>20)bars=bars.slice(0,20);current=0;$('barCount').innerHTML=Array.from({length:19},(_,i)=>`<option value="${i+2}">${i+2} barras</option>`).join('');$('barCount').value=bars.length;renderBars();loadCurrent();$('eventName').addEventListener('input',persist);$('eventDate').addEventListener('change',persist)}
+function persist(){localStorage.setItem('envivo360_model03',JSON.stringify({eventName:$('eventName').value,eventDate:$('eventDate').value,bars}))}
+function todayElSalvador(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/El_Salvador',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
 function setBarCount(v){let n=Math.min(20,Math.max(2,Number(v)));while(bars.length<n)bars.push(blankBar(bars.length));while(bars.length>n)bars.pop();current=Math.min(current,bars.length-1);renderBars();loadCurrent();persist()}
 function renderBars(){$('barStrip').innerHTML=bars.map((b,i)=>`<button class="barpill ${i===current?'selected':''}" onclick="selectBar(${i})">${b.name||'Barra '+(i+1)}</button>`).join('')}
 function selectBar(i){saveBar();current=i;renderBars();loadCurrent()}
 function val(id){return num($(id).value)}
 function updateFund(){let b=bars[current];b.fundEnabled=$('fundEnabled').checked;saveBar()}
-function loadCurrent(){let b=bars[current];$('barTitle').textContent=b.name||'Barra '+(current+1);$('fundEnabled').checked=!!b.fundEnabled;$('fundAmount').value=b.fundAmount??'';['cashClose','posMain','posCanillitas','otherIncome'].forEach(k=>$(k).value=b[k]||'');renderProducts();updateTotals()}
+function loadCurrent(){let b=bars[current];$('barTitle').textContent=b.name||'Barra '+(current+1);$('barName').value=b.name||'Barra '+(current+1);$('barManager').value=b.manager||'';$('fundEnabled').checked=!!b.fundEnabled;$('fundAmount').value=b.fundAmount??'';['cashClose','posMain','posCanillitas','otherIncome'].forEach(k=>$(k).value=b[k]||'');renderProducts();updateTotals()}
 function readProducts(){return [...$('productRows').querySelectorAll('tr')].map(tr=>{let x=[...tr.querySelectorAll('input')].map(e=>e.value);return {name:x[0],units:num(x[1]),price:num(x[2]),ic:num(x[3]),iu:num(x[4]),fc:num(x[5]),fu:num(x[6]),damage:num(x[7])}})}
 function productMath(p){let initial=p.ic*p.units+p.iu,final=p.fc*p.units+p.fu,sold=Math.max(0,initial-final-p.damage);return {initial,final,sold,expected:sold*p.price}}
 function renderProducts(){let b=bars[current];$('productRows').innerHTML=(b.products||[]).map((p,i)=>`<tr>
@@ -97,17 +112,81 @@ function addProduct(){bars[current].products.push({name:'',units:24,price:0,ic:0
 function removeProduct(i){bars[current].products.splice(i,1);renderProducts();saveBar()}
 function updateProductCells(){let expected=0;[...$('productRows').querySelectorAll('tr')].forEach(tr=>{let p=readRow(tr),m=productMath(p);tr.querySelector('.initial').textContent=m.initial;tr.querySelector('.final').textContent=m.final;tr.querySelector('.sold').textContent=m.sold;tr.querySelector('.expected').textContent=money(m.expected);expected+=m.expected});return expected}
 function readRow(tr){let x=[...tr.querySelectorAll('input')].map(e=>e.value);return {name:x[0],units:num(x[1]),price:num(x[2]),ic:num(x[3]),iu:num(x[4]),fc:num(x[5]),fu:num(x[6]),damage:num(x[7])}}
-function saveBar(show=false){let b=bars[current];b.fundEnabled=$('fundEnabled').checked;b.fundAmount=val('fundAmount');['cashClose','posMain','posCanillitas','otherIncome'].forEach(k=>b[k]=val(k));b.products=readProducts();persist();updateTotals();if(show)alert('Datos de '+(b.name||'Barra '+(current+1))+' guardados en este navegador.')}
+function saveBar(show=false){let b=bars[current];b.name=$('barName').value.trim()||'Barra '+(current+1);b.manager=$('barManager').value.trim();$('barTitle').textContent=b.name;b.fundEnabled=$('fundEnabled').checked;b.fundAmount=val('fundAmount');['cashClose','posMain','posCanillitas','otherIncome'].forEach(k=>b[k]=val(k));b.products=readProducts();persist();updateTotals();if(show)alert('Datos de '+(b.name||'Barra '+(current+1))+' guardados en este navegador.')}
 function barTotals(b){let expected=0,sold=0,damage=0;(b.products||[]).forEach(p=>{let m=productMath(p);expected+=m.expected;sold+=m.sold;damage+=p.damage});let fund=b.fundEnabled?num(b.fundAmount):0,netCash=Math.max(0,num(b.cashClose)-fund),collected=netCash+num(b.posMain)+num(b.posCanillitas)+num(b.otherIncome);return {expected,sold,damage,fund,netCash,collected,difference:collected-expected}}
 function updateTotals(){let t=barTotals({...bars[current],fundEnabled:$('fundEnabled').checked,fundAmount:val('fundAmount'),cashClose:val('cashClose'),posMain:val('posMain'),posCanillitas:val('posCanillitas'),otherIncome:val('otherIncome'),products:readProducts()});$('netCash').textContent=money(t.netCash);$('collected').textContent=money(t.collected);$('difference').textContent=money(t.difference);$('difference').className=t.difference<-.005?'red':'lime';updateProductCells()}
 function clearCurrentBar(){if(!confirm('¿Limpiar todos los datos de esta barra?'))return;bars[current]=blankBar(current);loadCurrent();persist()}
 function showPage(page){if(page==='analysis'){saveBar();renderAnalysis()}$('register').classList.toggle('hidden',page!=='register');$('analysis').classList.toggle('hidden',page!=='analysis');$('tabRegister').classList.toggle('active',page==='register');$('tabAnalysis').classList.toggle('active',page==='analysis')}
 function renderAnalysis(){let totals=bars.map(barTotals),sum=k=>totals.reduce((a,t)=>a+t[k],0),allExpected=sum('expected'),allCollected=sum('collected'),allDiff=allCollected-allExpected;let stats=[['Ventas esperadas',money(allExpected)],['Total recaudado',money(allCollected)],['Diferencia',money(allDiff)],['Unidades vendidas',sum('sold').toLocaleString()],['Averías',sum('damage').toLocaleString()],['Fondos iniciales',money(sum('fund'))]];$('summaryStats').innerHTML=stats.map(s=>`<div class="stat"><small>${s[0]}</small><strong>${s[1]}</strong></div>`).join('');
-$('charts').innerHTML=`<div class="stat"><small>Recaudación por barra</small>${bars.map((b,i)=>`<div style="margin-top:9px"><div class="hint">${esc(b.name||'Barra '+(i+1))} · ${money(totals[i].collected)}</div><div style="height:8px;background:#263129;border-radius:8px;overflow:hidden"><div style="height:100%;width:${allCollected?totals[i].collected/allCollected*100:0}%;background:var(--lime)"></div></div></div>`).join('')}</div>
+$('charts').innerHTML=`<div class="stat"><small>Recaudación por barra</small>${bars.map((b,i)=>`<div style="margin-top:9px"><div class="hint">${esc(b.name||'Barra '+(i+1))} · ${esc(b.manager||'Sin encargado')} · ${money(totals[i].collected)}</div><div style="height:8px;background:#263129;border-radius:8px;overflow:hidden"><div style="height:100%;width:${allCollected?totals[i].collected/allCollected*100:0}%;background:var(--lime)"></div></div></div>`).join('')}</div>
 <div class="stat"><small>Ventas esperadas por barra</small>${bars.map((b,i)=>`<div style="margin-top:9px"><div class="hint">${esc(b.name||'Barra '+(i+1))} · ${money(totals[i].expected)}</div><div style="height:8px;background:#263129;border-radius:8px;overflow:hidden"><div style="height:100%;width:${allExpected?totals[i].expected/allExpected*100:0}%;background:#69baff"></div></div></div>`).join('')}</div>
 <div class="stat"><small>Comparación general</small><div style="font-size:23px;font-weight:800;margin:9px 0" class="${allDiff<-.005?'red':'lime'}">${money(allDiff)}</div><div class="hint">Recaudado menos venta esperada</div></div>`;
-$('barSummaryRows').innerHTML=bars.map((b,i)=>{let t=totals[i];return `<tr><td>${esc(b.name||'Barra '+(i+1))}</td><td>${money(t.fund)} ${b.fundEnabled?'✓':'—'}</td><td>${money(b.cashClose)}</td><td>${money(t.netCash)}</td><td>${money(b.posMain)}</td><td>${money(b.posCanillitas)}</td><td>${money(b.otherIncome)}</td><td>${money(t.collected)}</td><td>${money(t.expected)}</td><td class="${t.difference<-.005?'negative':'positive'}">${money(t.difference)}</td></tr>`}).join('');
+$('barSummaryRows').innerHTML=bars.map((b,i)=>{let t=totals[i];return `<tr><td>${esc(b.name||'Barra '+(i+1))}<div class="hint">${esc(b.manager||'Sin encargado')}</div></td><td>${money(t.fund)} ${b.fundEnabled?'✓':'—'}</td><td>${money(b.cashClose)}</td><td>${money(t.netCash)}</td><td>${money(b.posMain)}</td><td>${money(b.posCanillitas)}</td><td>${money(b.otherIncome)}</td><td>${money(t.collected)}</td><td>${money(t.expected)}</td><td class="${t.difference<-.005?'negative':'positive'}">${money(t.difference)}</td></tr>`}).join('');
 let products={};bars.forEach(b=>(b.products||[]).forEach(p=>{let m=productMath(p),k=p.name.trim()||'(Sin nombre)';if(!products[k])products[k]={sold:0,damage:0,expected:0};products[k].sold+=m.sold;products[k].damage+=p.damage;products[k].expected+=m.expected}));$('productSummaryRows').innerHTML=Object.entries(products).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.sold}</td><td>${v.damage}</td><td>${money(v.expected)}</td></tr>`).join('')||'<tr><td colspan="4">Aún no hay productos registrados.</td></tr>'}
+
+function slugify(value){return String(value||'evento').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,70)||'evento'}
+function encodeGitHubPath(path){return path.split('/').map(encodeURIComponent).join('/')}
+function base64Utf8(value){const bytes=new TextEncoder().encode(value);let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);return btoa(binary)}
+async function githubApi(path,options={}){
+ const token=$('githubToken').value.trim();
+ const response=await fetch('https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/contents/'+encodeGitHubPath(path),{
+  ...options,headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json',...(options.headers||{})}
+ });
+ if(!response.ok){let detail='';try{const j=await response.json();detail=j.message||''}catch{};const e=new Error('GitHub respondió '+response.status+(detail?': '+detail:''));e.status=response.status;throw e}
+ return response.json();
+}
+async function putJsonFile(path,data,message){
+ let existingSha=null;
+ const check=await fetch('https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/contents/'+encodeGitHubPath(path)+'?ref='+encodeURIComponent(GH_BRANCH),{
+  headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+$('githubToken').value.trim(),'X-GitHub-Api-Version':'2022-11-28'}
+ });
+ if(check.ok){const old=await check.json();existingSha=old.sha}
+ else if(check.status!==404){let msg='';try{msg=(await check.json()).message||''}catch{};throw new Error('No se pudo consultar '+path+' ('+check.status+'): '+msg)}
+ const payload={message,content:base64Utf8(JSON.stringify(data,null,2)),branch:GH_BRANCH};if(existingSha)payload.sha=existingSha;
+ return githubApi(path,{method:'PUT',body:JSON.stringify(payload)});
+}
+async function saveEventToGitHub(){
+ const token=$('githubToken').value.trim(),eventName=$('eventName').value.trim(),eventDate=$('eventDate').value;
+ if(!token){alert('Pega tu token Fine-grained de GitHub para autorizar el guardado.');$('githubToken').focus();return}
+ if(!eventName){alert('Escribe el nombre del evento antes de guardar.');$('eventName').focus();return}
+ if(!eventDate){alert('Selecciona la fecha del evento.');$('eventDate').focus();return}
+ if(!$('publicConfirm').checked){alert('Confirma primero que entiendes que el repositorio actual es público y los datos serán visibles.');return}
+ saveBar();
+ const btn=$('githubSaveBtn'),status=$('githubStatus');btn.disabled=true;btn.textContent='Guardando…';status.textContent='Preparando archivos del evento…';
+ try{
+  // Verify repository access before creating any event records.
+  const repoCheck=await fetch('https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO,{headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28'}});
+  if(!repoCheck.ok){let m='';try{m=(await repoCheck.json()).message||''}catch{};throw new Error('No se pudo acceder al repositorio ('+repoCheck.status+'): '+m)}
+  const [year,month,day]=eventDate.split('-');
+  const folder='historial/'+year+'/'+month+'/'+eventDate+'_'+slugify(eventName);
+  const savedAt=new Date().toISOString();
+  const totals=bars.map(barTotals);
+  const sum=key=>totals.reduce((acc,t)=>acc+(Number(t[key])||0),0);
+  const eventTotals={expectedSales:sum('expected'),totalCollected:sum('collected'),difference:sum('difference'),unitsSold:sum('sold'),damagedUnits:sum('damage'),initialFunds:sum('fund'),bars:bars.length};
+  const barIndex=[];
+  for(let i=0;i<bars.length;i++){
+   const bar=bars[i],t=totals[i];
+   const record={event:{name:eventName,date:eventDate},barNumber:i+1,barName:bar.name||('Barra '+(i+1)),manager:bar.manager||'',savedAt,
+    inventory:(bar.products||[]).map(p=>({...p,...productMath(p)})),
+    settlement:{fundDelivered:!!bar.fundEnabled,initialFund:bar.fundEnabled?num(bar.fundAmount):0,cashCountedAtClose:num(bar.cashClose),netCashSales:t.netCash,posMain:num(bar.posMain),posCanillitas:num(bar.posCanillitas),otherIncome:num(bar.otherIncome),totalCollected:t.collected,expectedSales:t.expected,difference:t.difference},
+    totals:{unitsSold:t.sold,damagedUnits:t.damage}};
+   const filename='barra-'+String(i+1).padStart(2,'0')+'_'+slugify(bar.name||('barra-'+(i+1)))+'.json';
+   status.textContent='Guardando '+(i+1)+' de '+bars.length+': '+(bar.name||'Barra '+(i+1));
+   await putJsonFile(folder+'/'+filename,record,'Actualizar '+eventDate+' - '+(bar.name||'Barra '+(i+1)));
+   barIndex.push({number:i+1,name:record.barName,manager:record.manager,file:filename,...t});
+  }
+  const summary={system:'enVivo 360°',eventName,eventDate,savedAt,repository:GH_OWNER+'/'+GH_REPO,totals:eventTotals,bars:barIndex};
+  status.textContent='Guardando resumen consolidado…';
+  await putJsonFile(folder+'/resumen-evento.json',summary,'Actualizar resumen '+eventDate+' - '+eventName);
+  status.textContent='Guardado completado: '+folder+'/';
+  alert('¡Evento guardado en GitHub! Se registró el resumen y '+bars.length+' archivo(s) de barras.');
+ }catch(error){
+  console.error(error);status.textContent='Error al guardar: '+error.message;
+  if(error.status===401||error.status===403)alert('GitHub rechazó el acceso. Revisa que el token sea válido y tenga acceso al repositorio con permiso Contents: Read and write. Detalle: '+error.message);
+  else alert('No se pudo completar el guardado. '+error.message+'\nRevisa en GitHub si algunos archivos alcanzaron a guardarse antes del error.');
+ }finally{btn.disabled=false;btn.textContent='Guardar evento en GitHub'}
+}
+
 load();
 </script>
 </body></html>
